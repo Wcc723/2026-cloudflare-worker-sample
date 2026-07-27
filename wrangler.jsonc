@@ -43,7 +43,7 @@
   //    Dashboard 匯入時會用 repo 名稱預填 Worker 名稱，天生就對得上。
   //
   //    （本教學範例刻意讓兩邊不一致，就是為了在課堂上示範這個機制。）
-  "name": "cf-worker-demo",
+  "name": "2026-cloudflare-worker-sample",
 
   // Worker 程式的進入點。
   // 有 main = 「Worker + 靜態資源」全端模式（本範例）。
