@@ -89,8 +89,22 @@ function handleEdge(request) {
   // 所以先給一個空物件當防護網，避免整支 API 爆掉。
   const cf = request.cf ?? {};
 
-  // Ray ID 格式是「16 位十六進位 - 資料中心三碼」，例如 a2199e68ebf6f234-KHH。
-  // 尾碼通常會和 cf.colo 一致，可以拿來互相驗證。
+  // Ray ID 只能從 header 讀，不在 request.cf 裡（寫成 request.cf.rayId 會是 undefined）。
+  //
+  // ⚠️ 這裡有一個文件與實測不一致、非常值得在課堂上示範的地方：
+  //
+  //    官方文件出現的格式是「16 位十六進位 - 資料中心三碼」，例如 230b030023ae2822-SJC。
+  //    但那是 Cloudflare「連到 origin server」時掛的 header，以及回給瀏覽器的
+  //    response header 上的值。
+  //
+  //    Worker 本身就是請求的終點，它在 incoming request 上讀到的 cf-ray
+  //    實測只有 16 位十六進位、沒有後綴（例如 a21a086aeffc64ca）。
+  //    想看到帶後綴的版本，請開 DevTools → Network → 選這個請求 → Response Headers，
+  //    那裡的 cf-ray 才會是 a21a0866dbb540af-SIN 這種格式。
+  //
+  //    所以下面的 rayIdColo 在線上幾乎永遠是 null —— 這不是 bug，是刻意留的對照組。
+  //    要知道是哪個資料中心，看 cf.colo 就好。
+  //
   // ⚠️ 官方提醒：Ray ID 不保證每個請求都唯一，不要拿來當資料庫主鍵。
   // ⚠️ 本機 wrangler dev 讀到的是 null。
   const rayId = request.headers.get('cf-ray');
@@ -119,8 +133,9 @@ function handleEdge(request) {
       clientTcpRtt: cf.clientTcpRtt ?? null,
     },
     rayId,
-    // 從 Ray ID 尾碼反推資料中心，可與上面的 colo 對照。
-    rayIdColo: rayId ? rayId.split('-')[1] ?? null : null,
+    // 嘗試從 Ray ID 尾碼反推資料中心。
+    // 線上實測結果是 null（見上方註解）—— 留著是為了對照，不是為了取值。
+    rayIdColo: rayId?.includes('-') ? rayId.split('-')[1] : null,
     serverTime: new Date().toISOString(),
   });
 }

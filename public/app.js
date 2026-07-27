@@ -76,8 +76,8 @@ const FIELD_LABELS = {
   asn: 'ASN（數字型別）',
   clientTcpRtt: 'TCP 往返延遲（ms）',
   // /api/edge → 頂層
-  rayId: 'Ray ID',
-  rayIdColo: 'Ray ID 尾碼（應與資料中心相同）',
+  rayId: 'Ray ID（無資料中心後綴）',
+  rayIdColo: 'Ray ID 尾碼（線上為 null 是正常的）',
 };
 
 function initDemo() {

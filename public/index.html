@@ -281,8 +281,17 @@
             </p>
             <ol class="tight-list">
               <li>
-                Ray ID 的格式是「16 位十六進位 - 資料中心三碼」（官方範例 <code>Cf-Ray: 230b030023ae2822-SJC</code>），
-                尾碼通常會跟 <code>colo</code> 對得起來，可以互相驗證。
+                <strong><code>rayIdColo</code> 顯示 <code>null</code> 是正常的，這是刻意留的對照組。</strong>
+                官方文件出現的 Ray ID 格式是「16 位十六進位 - 資料中心三碼」
+                （<code>Cf-Ray: 230b030023ae2822-SJC</code>），但那是 Cloudflare
+                <strong>連到 origin server</strong> 時掛的 header，以及回給瀏覽器的
+                <strong>response header</strong> 上的值。Worker 本身就是請求的終點，
+                它在 incoming request 上讀到的 <code>cf-ray</code> 只有 16 位十六進位、沒有後綴。
+                <br>
+                想親眼看到兩者的差別：打開 DevTools → Network → 點這個 <code>/api/edge</code> 請求 →
+                看 <strong>Response Headers</strong> 裡的 <code>cf-ray</code>，
+                那裡才會是 <code>a21a0866dbb540af-SIN</code> 這種帶後綴的格式。
+                要知道是哪個資料中心，看 <code>colo</code> 就好。
               </li>
               <li>
                 Ray ID <strong>不在</strong> <code>request.cf</code> 裡面，只能用
@@ -299,7 +308,15 @@
             <p class="callout callout-tip">
               <strong>課堂觀察：</strong>全班同時按這顆按鈕，每個人看到的
               <code>colo</code>、<code>city</code>、<code>asOrganization</code> 都可能不一樣——這正是這支 API 要示範的重點，
-              不是誰部署錯了。如果你是在本機跑 <code>npx wrangler dev</code>，這些欄位會是快取快照的固定值、
+              不是誰部署錯了。
+              <br>
+              另外別預期 <code>colo</code> 和 <code>city</code> 一定對得起來：
+              <code>city</code> 是「你的 IP 被定位到的地方」，<code>colo</code> 是「實際處理這個請求的節點」，
+              流量有時會被導到區域樞紐而不是最近的節點（實測就出現過
+              <code>city: Kaohsiung</code> 但 <code>colo: SIN</code>，同時 <code>clientTcpRtt</code> 明顯偏高）。
+              兩個欄位量的本來就不是同一件事。
+              <br>
+              如果你是在本機跑 <code>npx wrangler dev</code>，這些欄位會是快取快照的固定值、
               Ray ID 會是 <code>null</code>、<code>httpProtocol</code> 會顯示 HTTP/1.1，
               這個落差本身也是很好的教材。
             </p>
