@@ -1,0 +1,998 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cloudflare Worker 部署教學｜把前端部署到離使用者最近的地方</title>
+  <meta name="description" content="用一頁 Landing Page 講完 Cloudflare Workers：靜態資源怎麼被服務、API 怎麼在邊緣執行，以及如何連接 GitHub repo 做到 push 就自動部署。這一頁本身就是部署成果。">
+  <meta name="theme-color" content="#f6821f">
+  <meta property="og:title" content="Cloudflare Worker 部署教學">
+  <meta property="og:description" content="這一頁本身就是教材：你看到的 HTML/CSS/JS 是 Workers 靜態資源，頁面上的按鈕呼叫的是同一個 Worker。">
+  <meta property="og:type" content="website">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='90'%3E%E2%9A%A1%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body id="top">
+  <a class="skip-link" href="#main">跳到主要內容</a>
+
+  <header class="site-header">
+    <div class="wrap header-inner">
+      <a class="brand" href="#top">
+        <span class="brand-mark" aria-hidden="true">⚡</span>
+        <span class="brand-text">Cloudflare Worker 部署教學</span>
+      </a>
+      <nav class="site-nav" aria-label="主要導覽">
+        <a href="#what">什麼是 Worker</a>
+        <a href="#demo">互動 Demo</a>
+        <a href="#steps">部署步驟</a>
+        <a href="#config">設定檔解說</a>
+        <a href="#faq">FAQ</a>
+      </nav>
+    </div>
+  </header>
+
+  <main id="main">
+
+    <!-- ===================== Hero ===================== -->
+    <section class="hero">
+      <div class="wrap hero-grid">
+        <div class="hero-copy">
+          <p class="eyebrow">加碼單元・Cloudflare Workers</p>
+          <h1>把你寫的前端，<br>部署到離使用者最近的地方</h1>
+          <p class="lede">
+            這一頁本身就是教材。你現在看到的 HTML / CSS / JS 是 Cloudflare Workers 的
+            <strong>靜態資源</strong>，下面兩顆按鈕呼叫的 <code>/api/*</code> 則由同一個
+            <strong>Worker</strong> 即時回應。整包專案推上 GitHub 之後由 Cloudflare 自動部署——
+            不需要在本機下 <code>wrangler deploy</code>，也不需要自己寫 CI 設定檔。
+          </p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="#steps">直接看部署步驟</a>
+            <a class="btn btn-ghost" href="#demo">先玩互動 Demo</a>
+          </div>
+          <ul class="hero-facts">
+            <li><strong>免費方案</strong>每天 100,000 次請求</li>
+            <li><strong>靜態資源請求</strong>免費且不計配額</li>
+            <li><strong>push 到 main</strong> 就自動部署</li>
+          </ul>
+        </div>
+
+        <!-- 這張卡片會在載入時自動呼叫 /api/edge，把「誰在服務你」秀出來 -->
+        <aside class="hero-card" aria-labelledby="live-card-title">
+          <div class="card-bar">
+            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+            <span class="card-bar-title" id="live-card-title">GET /api/edge</span>
+          </div>
+          <div class="card-body" id="live-card" data-state="loading">
+            <p class="live-status">正在詢問這個 Worker：是誰在服務你⋯</p>
+            <dl class="live-list">
+              <div><dt>資料中心</dt><dd data-live="colo">—</dd></div>
+              <div><dt>國家 / 城市</dt><dd data-live="place">—</dd></div>
+              <div><dt>HTTP 協定</dt><dd data-live="proto">—</dd></div>
+              <div><dt>Ray ID</dt><dd data-live="ray" class="mono-sm">—</dd></div>
+            </dl>
+            <p class="live-note">
+              這張卡片的資料不是寫死的，是頁面載入時向 <code>src/index.js</code> 拿的。
+            </p>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- ===================== 什麼是 Worker ===================== -->
+    <section id="what" class="section">
+      <div class="wrap">
+        <p class="section-eyebrow">觀念</p>
+        <h2 class="section-title">什麼是 Cloudflare Worker？</h2>
+
+        <div class="prose">
+          <p>
+            你可以把 Worker 想成一段「住在機房裡的 JavaScript 函式」。以前你寫的 API 要放在一台租來的伺服器上，
+            全世界的人都得連到那一台；Worker 則是把同一段程式碼複製到 Cloudflare 分布在全球的節點上，
+            誰來訪問，就由離他最近的那一份執行。
+          </p>
+          <p>
+            官方目前公布的網路規模是
+            <strong>330+ 座城市、120+ 個國家</strong>，並宣稱「全球 95% 的網路使用者距離 Cloudflare 資料中心在
+            50 毫秒以內，多數在 20 毫秒以內」<span class="ref">（數字取自 cloudflare.com/network，2026-07-27 擷取）</span>。
+            你不必管作業系統、不必管容器、也不必決定要開幾台機器，只要寫出
+            <code>export default { async fetch(request, env, ctx) { ... } }</code> 這個進入點就好。
+          </p>
+        </div>
+
+        <h3 class="sub-title">一個請求進來，Cloudflare 怎麼決定要不要執行你的程式？</h3>
+        <p class="prose">
+          這是本單元<strong>最需要先弄懂</strong>的一件事，因為它跟大多數人的直覺相反：
+          <em>不是「有 Worker 就每個請求都會執行 Worker」</em>。
+        </p>
+
+        <div class="flow" role="img" aria-label="請求路由流程圖：請求先比對是否符合 run_worker_first 的路徑，再比對靜態檔，最後才是 404">
+          <div class="flow-start">
+            <span class="flow-label">瀏覽器發出請求</span>
+            <span class="flow-sub">例如 GET /styles.css</span>
+          </div>
+          <div class="flow-arrow" aria-hidden="true"></div>
+          <div class="flow-branches">
+            <div class="flow-branch is-worker">
+              <span class="flow-badge">1</span>
+              <h4>符合 <code>run_worker_first</code>？</h4>
+              <p>本範例設定成 <code>["/api/*"]</code>，所以 <code>/api/hello</code>、<code>/api/edge</code> 直接插隊進 Worker。</p>
+              <p class="flow-out">→ 執行 <code>src/index.js</code></p>
+            </div>
+            <div class="flow-branch is-asset">
+              <span class="flow-badge">2</span>
+              <h4>對得上 <code>public/</code> 裡的檔案？</h4>
+              <p>對得上就<strong>直接送出靜態檔，Worker 完全不會被執行</strong>，也不計入 Workers 的請求配額。</p>
+              <p class="flow-out">→ 送出 <code>public/styles.css</code></p>
+            </div>
+            <div class="flow-branch is-fallback">
+              <span class="flow-badge">3</span>
+              <h4>都對不上？</h4>
+              <p>才輪到 Worker 當 fallback；Worker 也處理不了時，套用 <code>not_found_handling</code>（本範例是 <code>"none"</code>）。</p>
+              <p class="flow-out">→ 404</p>
+            </div>
+          </div>
+        </div>
+
+        <p class="callout callout-info">
+          <strong>所以在這個專案裡：</strong>
+          <code>index.html</code>、<code>styles.css</code>、<code>app.js</code> 這三個請求，
+          從頭到尾都<strong>不會經過</strong> <code>src/index.js</code>。
+          只有 <code>/api/hello</code> 與 <code>/api/edge</code> 會叫醒 Worker——
+          一方面它們本來就比對不到任何靜態檔，另一方面我們也在設定檔用
+          <code>run_worker_first</code> 明確把 <code>/api/*</code> 指給了 Worker。
+          這兩層機制都在，行為才穩定。
+        </p>
+      </div>
+    </section>
+
+    <!-- ===================== 特色 ===================== -->
+    <section id="features" class="section section-soft">
+      <div class="wrap">
+        <p class="section-eyebrow">為什麼用它教</p>
+        <h2 class="section-title">六件值得知道的事</h2>
+
+        <div class="cards">
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">💸</span>
+            <h3>靜態檔請求免費，而且不計配額</h3>
+            <p>
+              官方定價頁原文寫著「Requests to static assets are free and unlimited.」，
+              靜態資源也不另收儲存費，Cloudflare 更沒有 egress／頻寬費用。
+              只有請求真的執行到 Worker 程式碼時，才會計入 Workers 的請求配額。
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">📊</span>
+            <h3>免費方案每天 100,000 次請求</h3>
+            <p>
+              額度在 UTC 午夜重置，超過會回 Error 1027；每次呼叫可用 10 毫秒 CPU 時間。
+              關鍵觀念：等待 <code>fetch()</code>、KV 讀取、資料庫查詢的時間<strong>不算</strong> CPU time，
+              官方也提到平均每個 Worker 每次請求約使用 2.2 毫秒，所以 10ms 比直覺想的寬鬆很多。
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🌍</span>
+            <h3>看得見自己被哪個節點服務</h3>
+            <p>
+              Cloudflare 會在每個 request 上掛一個 <code>cf</code> 物件，裡面有資料中心代碼
+              （<code>colo</code>，IATA 機場三碼）、國家、城市、時區、HTTP 協定版本等資訊。
+              這不是理論，下面的 <code>/api/edge</code> 按一下就看得到。
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🔁</span>
+            <h3>push 到 GitHub 就自動部署</h3>
+            <p>
+              在 Cloudflare Dashboard 把 repo 連上之後，推一個 commit 到 production branch
+              就會自動 build 並執行 <code>npx wrangler deploy</code>。
+              不必自己在本機部署，也不必另外寫 GitHub Actions。
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">🧩</span>
+            <h3>同一包專案，既是靜態站也是 API</h3>
+            <p>
+              <code>wrangler.jsonc</code> 裡有 <code>main</code> 就是「Worker + 靜態資源」的全端模式；
+              把 <code>main</code> 拿掉（並順手移除 <code>assets.binding</code> 與
+              <code>assets.run_worker_first</code>，沒有 Worker 時它們不會有作用），
+              同一包就退回完全不執行 JS 的純靜態站。
+            </p>
+          </article>
+
+          <article class="card">
+            <span class="card-icon" aria-hidden="true">📝</span>
+            <h3>設定檔本身就是講義</h3>
+            <p>
+              範例用的是 <code>wrangler.jsonc</code>——只有 <code>.jsonc</code> 副檔名才能寫註解
+              （<code>package.json</code> 則是嚴格 JSON，<strong>一個註解都不能加</strong>）。
+              再加上 <code>$schema</code> 之後，VS Code 會即時做自動完成與欄位驗證，打錯欄位名當場紅字。
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 互動 Demo ===================== -->
+    <section id="demo" class="section">
+      <div class="wrap">
+        <p class="section-eyebrow">動手驗證</p>
+        <h2 class="section-title">互動 Demo：確認 Worker 真的在邊緣執行</h2>
+
+        <p class="prose">
+          下面兩顆按鈕，都是這一頁的 <code>app.js</code> 用 <code>fetch()</code> 去呼叫同一個 Worker
+          （<code>src/index.js</code>）。第一顆負責證明「Worker 真的有在跑」，第二顆負責證明
+          「它跑在離你最近的那個節點上」。建議一邊按、一邊打開瀏覽器 DevTools 的 Network 分頁對照看：
+          你會發現 <code>index.html</code>、<code>styles.css</code> 這些請求和 <code>/api/*</code>
+          走的是完全不同的路徑。
+        </p>
+
+        <div class="demo">
+          <div class="demo-controls">
+            <button type="button" class="btn btn-primary" data-api="/api/hello">
+              呼叫 <code>/api/hello</code>
+            </button>
+            <button type="button" class="btn btn-secondary" data-api="/api/edge">
+              呼叫 <code>/api/edge</code>
+            </button>
+            <span class="demo-meta" id="demo-meta" role="status" aria-live="polite"></span>
+          </div>
+
+          <div class="demo-output">
+            <div class="demo-pane">
+              <h3 class="demo-pane-title">整理後的結果</h3>
+              <div id="demo-pretty" class="demo-pretty">
+                <p class="demo-placeholder">按上面任一顆按鈕，結果會出現在這裡。</p>
+              </div>
+            </div>
+            <div class="demo-pane">
+              <h3 class="demo-pane-title">Worker 回傳的原始 JSON</h3>
+              <pre class="code-block demo-raw"><code id="demo-raw">// 尚未發出請求</code></pre>
+            </div>
+          </div>
+        </div>
+
+        <div class="explain-grid">
+          <article class="explain">
+            <h3><code>/api/hello</code>：確認部署有沒有成功</h3>
+            <p>
+              這支 API 只做一件事：回傳一段 JSON 訊息與伺服器端的時間戳。
+              它的價值在於<strong>排除法</strong>——只要你看得到 JSON，就代表
+              <code>wrangler.jsonc</code> 的 <code>main</code> 有生效、路由有正確落到 Worker、部署也確實成功了，
+              接下來出任何問題都不會是這三件事。
+            </p>
+            <p>
+              反過來說，如果你拿到的是這一頁的 HTML，問題出在路由（見 FAQ 裡 navigation request 那一題）；
+              如果收到 404 而且內容是 JSON 格式的錯誤訊息，那是 <code>src/index.js</code> 自己回的，
+              代表路徑打錯了；如果是空白的 404，那就是請求根本沒進到 Worker。
+              <strong>每次部署完，這是第一顆該按的按鈕。</strong>
+            </p>
+          </article>
+
+          <article class="explain">
+            <h3><code>/api/edge</code>：看見「邊緣」到底在哪裡</h3>
+            <p>
+              這支 API 讀取 Cloudflare 掛在 request 上的 <code>cf</code> 物件，回傳這次請求實際由哪個資料中心處理
+              （<code>colo</code>，IATA 機場三碼）、國家、城市、時區、HTTP 協定版本，
+              再加上從 <code>cf-ray</code> header 取得的 Ray ID。三個觀察重點：
+            </p>
+            <ol class="tight-list">
+              <li>
+                Ray ID 的格式是「16 位十六進位 - 資料中心三碼」（官方範例 <code>Cf-Ray: 230b030023ae2822-SJC</code>），
+                尾碼通常會跟 <code>colo</code> 對得起來，可以互相驗證。
+              </li>
+              <li>
+                Ray ID <strong>不在</strong> <code>request.cf</code> 裡面，只能用
+                <code>request.headers.get("cf-ray")</code> 讀，寫成 <code>request.cf.rayId</code> 會是
+                <code>undefined</code>；官方也提醒它不保證每個請求唯一，別拿來當資料庫主鍵。
+              </li>
+              <li>
+                不少欄位的官方型別是 <code>string | null</code>（<code>city</code>、<code>country</code>、
+                <code>region</code> 都可能是 <code>null</code>），程式一定要寫 fallback。
+                另外 <code>latitude</code> / <code>longitude</code> 的型別是<strong>字串</strong>不是數字，
+                要畫地圖得先 <code>parseFloat()</code>，而且精度只到城市級、不是精準定位。
+              </li>
+            </ol>
+            <p class="callout callout-tip">
+              <strong>課堂觀察：</strong>全班同時按這顆按鈕，每個人看到的
+              <code>colo</code>、<code>city</code>、<code>asOrganization</code> 都可能不一樣——這正是這支 API 要示範的重點，
+              不是誰部署錯了。如果你是在本機跑 <code>npx wrangler dev</code>，這些欄位會是快取快照的固定值、
+              Ray ID 會是 <code>null</code>、<code>httpProtocol</code> 會顯示 HTTP/1.1，
+              這個落差本身也是很好的教材。
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 部署步驟 ===================== -->
+    <section id="steps" class="section section-soft">
+      <div class="wrap">
+        <p class="section-eyebrow">實作</p>
+        <h2 class="section-title">部署步驟：從空資料夾到 push 就自動上線</h2>
+        <p class="prose">
+          這條路徑走的是 <strong>Workers Builds</strong>——在 Cloudflare Dashboard 連接 GitHub repo，
+          之後推 commit 就自動部署。全程不需要在本機執行 <code>wrangler deploy</code>。
+        </p>
+
+        <ol class="steps">
+
+          <li class="step">
+            <h3>把檔案擺成這個結構</h3>
+            <p>
+              兩個重點：<code>src/</code> 一定要放在 <code>public/</code> <strong>外面</strong>，
+              因為 <code>assets.directory</code> 指到的資料夾底下所有檔案都會被原樣上傳並公開存取；
+              還有 <code>wrangler.jsonc</code> 必須在 repo 根目錄，因為稍後 Dashboard 的
+              Root directory 會留空，Cloudflare 就是到那個位置找設定檔。
+            </p>
+            <pre class="code-block"><code>cf-worker-demo/
+├── public/            ← 靜態資源，整個資料夾都會被公開
+│   ├── index.html
+│   ├── styles.css
+│   └── app.js
+├── src/
+│   └── index.js       ← Worker 進入點，處理 /api/hello 與 /api/edge
+├── wrangler.jsonc     ← 設定檔，必須在 repo 根目錄
+├── package.json
+└── .gitignore</code></pre>
+          </li>
+
+          <li class="step">
+            <h3>先建立 <code>.gitignore</code></h3>
+            <p>
+              這一步要在 <code>git add .</code> <strong>之前</strong>做完。等一下會裝 wrangler，
+              沒有 <code>.gitignore</code> 就會把整包 <code>node_modules</code>（數千個檔案）推上 GitHub：
+              push 極慢、repo 爆量，還會踩到「單次 push 含 3,000 個以上檔案變更時，
+              系統會略過 build watch paths 直接 build」的行為。
+            </p>
+            <pre class="code-block"><code>node_modules/
+.wrangler/
+.env
+.dev.vars
+.DS_Store</code></pre>
+            <p class="step-tip">
+              <strong>反過來說：</strong><code>.gitignore</code> 只能擋 <code>node_modules</code> 與
+              <code>.wrangler</code>。千萬別把 <code>wrangler.jsonc</code>、<code>public/</code>、
+              <code>src/</code> 擋掉——那是每年都有人踩的地雷，build 會出現
+              <code>✘ [ERROR] Missing entry-point</code>。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>建立 <code>wrangler.jsonc</code></h3>
+            <p>
+              這是整個部署的核心設定檔。下面是可以直接複製的精簡版；
+              每個欄位在做什麼，往下捲到<a href="#config">設定檔逐欄解說</a>會有完整註解版。
+            </p>
+            <pre class="code-block"><code>{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cf-worker-demo",
+  "main": "src/index.js",
+  "compatibility_date": "2026-07-22",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "none",
+    "run_worker_first": ["/api/*"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}</code></pre>
+            <p class="step-tip">
+              <strong><code>name</code> 是整份設定檔唯一需要你決定的值。</strong>它同時決定三件事：你的網址
+              <code>&lt;name&gt;.&lt;你的子網域&gt;.workers.dev</code>、Dashboard 上的 Worker 名稱，
+              以及第 6 步會不會 build 失敗。
+              <br>
+              <strong>想改成自己的名字（例如 <code>casper-worker-demo</code>）完全沒問題</strong>，
+              只要記得改了這裡、Dashboard 那格也要跟著改。
+              <strong>不改也完全沒關係</strong>——Worker 名稱只需要在「你自己的 Cloudflare 帳號」底下唯一，
+              全班都叫 <code>cf-worker-demo</code> 也不會互相衝突，因為每個人的網址是
+              <code>&lt;name&gt;.&lt;各自的子網域&gt;.workers.dev</code>。
+              只能用小寫英數與連字號，不能有底線或中文。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>加上 <code>package.json</code> 並執行 <code>npm install</code></h3>
+            <p>
+              官方沒有規定一定要有 <code>package.json</code>（Build command 留空、
+              Deploy command 用 <code>npx wrangler deploy</code>，沒有它也能部署）。
+              但官方明講「Workers Builds will use the Wrangler version set in your package json」——
+              沒有它就等於每次 build 都用「當下最新版」的 wrangler，版本不可控；
+              而且 Build cache 是靠 <code>package.json</code> 判斷套件管理器才會生效。
+            </p>
+            <pre class="code-block"><code>{
+  "name": "cf-worker-demo",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.114.0"
+  }
+}</code></pre>
+            <p>存檔之後執行：</p>
+            <pre class="code-block"><code>npm install</code></pre>
+            <p class="step-tip">
+              這一行做了兩件事：產生 <code>package-lock.json</code>（讓每次 build 都裝到相同版本，記得一起 commit），
+              以及裝出 <code>$schema</code> 需要的 <code>node_modules/wrangler/config-schema.json</code>——
+              裝完回頭看 <code>wrangler.jsonc</code>，VS Code 就會開始自動完成了。
+              <br>
+              另外提醒：<code>package.json</code> 是嚴格 JSON，<strong>不能寫任何 <code>//</code> 註解</strong>，
+              加了會讓 build 在安裝相依套件階段就以 JSON parse error 失敗，而錯誤訊息完全看不出跟註解有關。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>建立 GitHub repo 並推上去</h3>
+            <p>
+              在 GitHub 建立新的 repository（public 或 private 都可以）。
+              <strong>強烈建議 repo 名稱直接取成 <code>wrangler.jsonc</code> 裡的 <code>name</code></strong>
+              （本範例是 <code>cf-worker-demo</code>）——因為 Cloudflare 匯入時會用 repo 名稱預填 Worker 名稱，
+              兩邊天生對得上，可以直接省掉下一步最常見的失敗。
+            </p>
+            <pre class="code-block"><code>git init
+git add .
+git commit -m "init: Cloudflare Worker demo"
+git branch -M main
+git remote add origin https://github.com/&lt;你的帳號&gt;/cf-worker-demo.git
+git push -u origin main</code></pre>
+            <p class="step-tip">
+              push 完先回 GitHub 網頁確認 <code>wrangler.jsonc</code>、<code>public/</code>、<code>src/</code>
+              三樣都在，而且看<strong>不到</strong> <code>node_modules</code>。
+              另外記住你的分支名稱（通常是 <code>main</code>）——它預設就會成為 Cloudflare 的 production branch，
+              也就是「推上去會真的上線」的那一條。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>在 Cloudflare Dashboard 匯入這個 repo</h3>
+            <p>
+              登入 <code>dash.cloudflare.com</code> 之後，進入官方文件所稱的
+              <strong>Workers &amp; Pages</strong> 頁面（新版側邊欄的入口標示是「Compute (Workers)」，
+              點進去就是這一頁）。然後依序點：
+            </p>
+            <pre class="code-block"><code>Create application
+  └─ Import a repository ▸ Get started
+       └─ 選一個 Git account（首次會跳去安裝 GitHub App）
+            └─ 從清單選擇你的 repository</code></pre>
+            <p>
+              注意<strong>不是</strong>選 Templates，也不是 Start with Hello World，那兩個是另外的起手式。
+              首次使用會被導去安裝 Cloudflare 的 GitHub App「Cloudflare Workers and Pages」，
+              官方建議在 GitHub 選 <strong>Only select repositories</strong>，只授權你要部署的那一個 repo。
+            </p>
+            <p class="step-tip">
+              這個 GitHub App 是 Workers 與 Pages 共用的，所以在授權頁看到 Pages 字樣是正常的。
+              另外它只支援 github.com 與 gitlab.com，不支援自架的 GitHub / GitLab，也不支援 Bitbucket。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>填 build 設定，按 Save and Deploy</h3>
+            <p>
+              這一步最容易填錯，但答案其實很簡單——三格裡有兩格留空：
+            </p>
+            <pre class="code-block"><code>Worker name      : cf-worker-demo   ← 必須與 wrangler.jsonc 的 name 一字不差
+Build command    :（留空）
+Deploy command   : npx wrangler deploy    ← 這就是預設值，不用改
+Root directory   :（留空，等同 repo 根目錄）</code></pre>
+            <p>
+              Build command 被官方標記為 (Optional)，只有 Next.js、Astro 這類需要編譯的專案才要填
+              <code>npm run build</code>；我們的專案是 <code>public/</code> 靜態檔加一支
+              <code>src/index.js</code>，Workers 直接上傳原始檔即可，而且 Build command 留空時
+              仍然會執行 Deploy command。Root directory 同樣是 (Optional)，只有 monorepo
+              （例如 Worker 放在 <code>/workers/my-worker/</code>）才需要填子目錄路徑。
+              Node 版本不用設定，build image 目前預設是 Node.js 22.16.0。
+            </p>
+            <p class="step-tip step-tip-warn">
+              <strong>按下 Save and Deploy 之前，先確認最上面那格 Worker 名稱。</strong>
+              官方 Caution 明寫：Dashboard 上的 Worker 名稱必須與 wrangler 設定檔裡的
+              <code>name</code> 完全一致，否則 build 會失敗，錯誤訊息是
+              <code>✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.</code>
+              匯入流程會用 repo 名稱預填這一格，所以第 5 步才建議你把 repo 取成同一個名字；
+              如果已經取了別的名字，直接改這一格（或改 <code>wrangler.jsonc</code>）讓兩邊一致就好。
+              <br>
+              另外，如果 <code>wrangler.jsonc</code> 裡寫了別的帳號的 <code>account_id</code>，
+              會看到 <code>Could not route to /client/v4/accounts/… [code: 7003]</code>——
+              直接把 <code>account_id</code> 刪掉即可，Workers Builds 是用 API token 決定帳號的。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>等部署完成，實際驗證三個網址</h3>
+            <p>
+              這個專案沒有建置步驟，通常幾十秒就跑完。完成後你會拿到一個 workers.dev 子網域，
+              格式是 <code>&lt;name&gt;.&lt;你的子網域&gt;.workers.dev</code>，其中 <code>&lt;name&gt;</code>
+              就是 <code>wrangler.jsonc</code> 裡的 <code>name</code>。
+            </p>
+            <pre class="code-block"><code>https://cf-worker-demo.&lt;你的子網域&gt;.workers.dev
+https://cf-worker-demo.&lt;你的子網域&gt;.workers.dev/api/hello
+https://cf-worker-demo.&lt;你的子網域&gt;.workers.dev/api/edge</code></pre>
+            <p>
+              三個都要開：第一個確認靜態資源（HTML/CSS/JS）都正常，
+              後兩個確認 Worker 有被執行。再回首頁按一次那兩顆 Demo 按鈕，這樣靜態與動態兩條路徑就都驗過了。
+            </p>
+            <p class="step-tip">
+              build 失敗或想看 log：到該 Worker 的 <strong>Deployments</strong> 分頁，
+              捲到最下面點 <strong>View build history</strong>，再點進那一筆 build。
+              要重跑就按 <strong>Retry build</strong>。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>之後改程式碼，push 就自動更新</h3>
+            <p>
+              從現在開始，你的部署流程就只剩三個指令。推到 production branch
+              （Branch control 裡預設就是 repo 的 default branch，通常是 <code>main</code>）
+              會執行 Build command 加 Deploy command，也就是真正上線。
+            </p>
+            <pre class="code-block"><code>git add .
+git commit -m "feat: 調整 /api/edge 回傳欄位"
+git push</code></pre>
+            <p class="step-tip">
+              推到<strong>其他分支</strong>預設「不會有任何反應」——非 production branch 的 push 預設不會觸發 build。
+              想讓其他分支也跑，要自己到該 Worker 的 <strong>Settings &gt; Build &gt; Branch control</strong>
+              勾選「Builds for non-production branches」。勾選之後，非 production branch 的 push 會執行
+              Non-production branch deploy command（預設是 <code>npx wrangler versions upload</code>），
+              只建立一個 preview version，不會被提升為 Active Deployment、不影響正式站；
+              如果那個 commit 屬於某個 pull request，Cloudflare 還會自動在 PR 底下留言回報 build 狀態並附上 preview URL。
+            </p>
+          </li>
+
+          <li class="step">
+            <h3>（補充）本機開發：<code>wrangler dev</code> 只是輔助，不是部署方式</h3>
+            <p>
+              本單元的部署路徑是 GitHub 自動部署，本機指令純粹是開發時的輔助。
+              改到滿意了再 commit、push，讓 Cloudflare 去部署。
+            </p>
+            <pre class="code-block"><code># 本機起一個開發伺服器（不需要登入 Cloudflare）
+npx wrangler dev
+
+# 下面兩個需要先登入，而且 Worker 要已經部署過才有東西可看
+npx wrangler login
+npx wrangler tail          # 看線上的 console.log 與例外</code></pre>
+            <p class="step-tip">
+              本機和線上有幾個已知落差，示範時可以直接拿來對照：<code>request.cf</code> 有值，
+              但那是 wrangler 抓過一次、存在 <code>.wrangler/cache/cf.json</code> 的快照
+              （每個請求都回同一份，不會隨訪客改變）；<code>request.headers.get("cf-ray")</code> 回傳
+              <code>null</code>；<code>httpProtocol</code> 顯示 HTTP/1.1；
+              而且 workerd 本身以 <code>TZ=UTC</code> 執行。
+            </p>
+          </li>
+
+        </ol>
+      </div>
+    </section>
+
+    <!-- ===================== 設定檔解說 ===================== -->
+    <section id="config" class="section">
+      <div class="wrap">
+        <p class="section-eyebrow">逐欄解說</p>
+        <h2 class="section-title"><code>wrangler.jsonc</code> 每一行在做什麼</h2>
+        <p class="prose">
+          這是本專案實際使用的設定檔全文（含註解）。
+          <code>.jsonc</code> 副檔名是刻意的——只有它才允許寫註解，<code>wrangler.json</code> 是嚴格 JSON。
+        </p>
+
+        <pre class="code-block code-block-tall"><code>{
+  // 讓 VS Code 對這個檔案做自動完成與欄位驗證（需先 npm install）
+  "$schema": "./node_modules/wrangler/config-schema.json",
+
+  // 【必填】Worker 名稱，也決定 https://&lt;name&gt;.&lt;你的子網域&gt;.workers.dev
+  // ⚠️ 必須與 Dashboard 上的 Worker 名稱一字不差，否則 build 失敗
+  "name": "cf-worker-demo",
+
+  // Worker 程式進入點。有 main = 「Worker + 靜態資源」全端模式
+  "main": "src/index.js",
+
+  // 【必填】決定跑在哪一版 Workers runtime 的行為上
+  "compatibility_date": "2026-07-22",
+
+  // 需要 node:crypto / node:buffer 等內建模組時才打開
+  // "compatibility_flags": ["nodejs_compat"],
+
+  "assets": {
+    // 【必填】靜態檔資料夾。⚠️ 底下所有檔案都會被公開
+    "directory": "./public",
+
+    // 讓 Worker 能用 env.ASSETS.fetch() 主動取用靜態檔
+    "binding": "ASSETS",
+
+    // HTML 網址正規化規則（這就是預設值）
+    "html_handling": "auto-trailing-slash",
+
+    // 找不到靜態檔時怎麼辦。預設就是 "none"（直接 404）
+    "not_found_handling": "none",
+
+    // 讓 /api/* 一定先進 Worker。⚠️ pattern 必須以 / 或 !/ 開頭
+    "run_worker_first": ["/api/*"]
+  },
+
+  // 開啟 Workers Logs，wrangler tail 與 Dashboard 才看得到 console.log
+  "observability": {
+    "enabled": true
+  }
+}</code></pre>
+
+        <div class="table-scroll">
+          <table class="field-table">
+            <caption class="sr-only">wrangler.jsonc 欄位說明</caption>
+            <thead>
+              <tr><th scope="col">欄位</th><th scope="col">必填</th><th scope="col">說明</th></tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row"><code>$schema</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  指向 <code>./node_modules/wrangler/config-schema.json</code>，讓 VS Code 做自動完成與欄位驗證。
+                  打錯欄位名會直接紅字，是避免「設定寫錯卻沒感覺」最有效的一招。要用它得先 <code>npm install</code>。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>name</code></th>
+                <td><span class="tag tag-required">必填</span></td>
+                <td>
+                  Worker 名稱，也決定你的網址。只能用小寫英數與連字號（<strong>不能有底線</strong>）。
+                  必須與 Cloudflare Dashboard 上的 Worker 名稱完全一致，不一致 build 就會失敗。
+                  <strong>這是整份設定檔唯一該由你決定的值</strong>，但它只需要在你自己的 Cloudflare 帳號底下唯一——
+                  不同帳號的 Worker 可以同名，所以照抄範例值也不會跟別人衝突。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>main</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  Worker 程式的進入點。官方原文是「The path to the entrypoint of your Worker that will be executed.」
+                  有 <code>main</code> 就是全端模式；拿掉就變成純靜態站（完全不執行任何 JS）。
+                  我們要處理 <code>/api/*</code>，所以這一行不能少。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>compatibility_date</code></th>
+                <td><span class="tag tag-required">必填</span></td>
+                <td>
+                  決定這個 Worker 跑在哪一版 Workers runtime 的行為上。官方建議開專案時就設成當天日期，
+                  之後不用一直追（runtime 會永遠支援舊日期）。要避免的是照抄 2023、2024 年舊教學的日期——
+                  那會拿不到新功能的預設行為。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>assets.directory</code></th>
+                <td><span class="tag tag-required">必填</span></td>
+                <td>
+                  靜態檔資料夾，路徑相對於設定檔位置。<strong>底下所有檔案都會被上傳並公開存取</strong>——
+                  <code>.env</code>、備份檔、原始設計檔、<code>node_modules</code> 都不要放進來。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>assets.binding</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  為靜態資源建立 binding（慣例用 <code>"ASSETS"</code>），讓 Worker 能用
+                  <code>env.ASSETS.fetch()</code> 主動取用靜態檔。官方原文：「Optional, and only useful when a
+                  Worker script is set with <code>main</code>.」——沒設 <code>main</code> 這行完全沒作用。
+                  也澄清一個常見誤解：不寫 binding 靜態檔也出得來，預設路由本來就會處理。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>assets.html_handling</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  HTML 網址的正規化規則。預設 <code>"auto-trailing-slash"</code>：
+                  <code>/about</code> 回 <code>public/about.html</code>（200）、
+                  <code>/about.html</code> 與 <code>/about/</code> 都 307 轉到 <code>/about</code>、
+                  <code>/blog/</code> 回 <code>public/blog/index.html</code>。
+                  其他值：<code>"force-trailing-slash"</code>、<code>"drop-trailing-slash"</code>、<code>"none"</code>。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>assets.not_found_handling</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  找不到對應靜態檔時怎麼回應。<strong>預設是 <code>"none"</code>（直接 404），不是 SPA</strong>——
+                  這正是很多人前端路由一按 F5 就 404 的原因。前端路由專案要設
+                  <code>"single-page-application"</code>（回 <code>/index.html</code> 且狀態碼 200）；
+                  多頁靜態站設 <code>"404-page"</code>。
+                  <strong>本範例採用 <code>"none"</code></strong>：這頁只有一個 HTML，
+                  設成 SPA 的話任何打錯的網址都會回 200 + index.html，你會查不出檔案其實根本沒上傳。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>assets.run_worker_first</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  路由插隊設定，型別是 <code>boolean</code> 或 <code>string[]</code>，預設 <code>false</code>。
+                  預設順序是「靜態檔優先，找不到才進 Worker」；設成陣列則只有符合的路徑先進 Worker。
+                  本專案寫 <code>["/api/*"]</code>。語法支援 <code>*</code> 萬用字元與 <code>!</code> 反向排除，
+                  且官方明訂 pattern 必須以 <code>/</code> 或 <code>!/</code> 開頭——寫成 <code>["api/*"]</code> 不會生效。
+                  <strong>不要無腦設成 <code>true</code></strong>：那會讓 css、js、圖片每個請求都執行 Worker，
+                  白白放棄「靜態資源請求免費且不計配額」的好處。
+                </td>
+              </tr>
+              <tr>
+                <th scope="row"><code>observability.enabled</code></th>
+                <td><span class="tag tag-optional">選填</span></td>
+                <td>
+                  設成 <code>true</code> 才會開啟 Workers Logs，之後 <code>npx wrangler tail</code>
+                  與 Dashboard 才看得到 <code>console.log</code> 與例外堆疊。教學專案強烈建議打開。
+                  可搭配 <code>head_sampling_rate</code>（0～1）做取樣。
+                </td>
+              </tr>
+              <tr class="row-deprecated">
+                <th scope="row">
+                  <code>experimental_serve_directly</code><br>
+                  <code>[site]</code> / <code>site.bucket</code><br>
+                  <code>_routes.json</code>
+                </th>
+                <td><span class="tag tag-dead">已淘汰</span></td>
+                <td>
+                  網路上 2024 年的教學大多還是舊寫法，看到請改掉：
+                  <code>assets.experimental_serve_directly</code> 已被棄用，取代者就是 <code>run_worker_first</code>；
+                  <code>[site]</code> / <code>site.bucket</code>（Workers Sites）在 Wrangler v4 已標記 deprecated，
+                  官方要求改用 Workers Static Assets；<code>_routes.json</code>、<code>functions/</code> 目錄、
+                  <code>_worker.js</code> 則是 <strong>Cloudflare Pages</strong> 的東西，
+                  Workers Static Assets 沒有這些機制，路由控制一律走 <code>assets.run_worker_first</code>。
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== FAQ ===================== -->
+    <section id="faq" class="section section-soft">
+      <div class="wrap">
+        <p class="section-eyebrow">常見問題</p>
+        <h2 class="section-title">學員最常卡住的九件事</h2>
+
+        <div class="faq">
+
+          <details class="faq-item">
+            <summary>這樣部署真的免費嗎？免費方案的額度到底是多少？</summary>
+            <div class="faq-body">
+              <p>
+                免費方案每天 <strong>100,000 次請求</strong>（每日 UTC 午夜重置），超過時 Cloudflare 會回
+                Error 1027；每次呼叫可用 <strong>10 毫秒 CPU 時間</strong>，超標會回 Error 1102。
+              </p>
+              <p>
+                這裡有個很重要的觀念：等待網路 I/O（<code>fetch()</code>、KV 讀取、資料庫查詢）的時間
+                <strong>不算</strong> CPU time，官方也提到平均每個 Worker 每次請求約使用 2.2 毫秒，
+                所以 10ms 比多數人直覺想的寬鬆很多。另外官方 Limits 頁明講
+                「There is no general limit on requests per second」，所以請不要去找「每分鐘幾次」這種數字，官方文件查無此數。
+              </p>
+              <p>
+                其他硬限制：每個 isolate 記憶體 128 MB（免費與付費相同）、免費方案每個請求 50 次 subrequest、
+                靜態資源檔案數免費 20,000 個／版本、單檔上限 25 MiB。
+                至於 Workers Builds 本身，免費方案是每月 3,000 build 分鐘、同時只能跑 1 個 build、單次 build 上限 20 分鐘——
+                我們這種無建置專案每次只花幾十秒，額度基本上吃不完。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>HTML / CSS / JS 這些靜態檔也要算請求嗎？流量一大會不會爆掉？</summary>
+            <div class="faq-body">
+              <p>
+                不算。官方定價頁的註腳原文是「Requests to static assets are free and unlimited.」，
+                Static Assets 文件另外補充「There is no additional cost for storing Assets.」，
+                而且 Cloudflare 沒有 egress／頻寬費用；官方定價頁的試算範例甚至直接示範：
+                1,500 萬次請求中有 1,200 萬是靜態資源時，那部分費用是 $0。
+              </p>
+              <p>但有兩個例外一定要記住：</p>
+              <ol class="tight-list">
+                <li>
+                  請求真的執行到 Worker 程式碼（例如 SSR，或你設了 <code>run_worker_first</code>）就照 Workers 計價，
+                  而且免費方案的帳號開了 <code>run_worker_first</code> 又超額時會直接收到 429，不會退回去送靜態檔。
+                </li>
+                <li>
+                  啟用 Workers Caching 之後，從 Worker cache 送出的請求會照同樣的每請求費率計費，這包含靜態資源
+                  （只是 CPU time 僅在 cache miss / bypass 時才計）。
+                </li>
+              </ol>
+              <p>
+                這也正是為什麼我們建議 <code>run_worker_first</code> 寫成 <code>["/api/*"]</code> 而不是
+                <code>true</code>——兩邊的好處才能兼顧。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>那 Cloudflare Pages 呢？跟這個做法差在哪？我以前的 Pages 設定可以搬過來嗎？</summary>
+            <div class="faq-body">
+              <p>
+                本專案用的是 <strong>Workers Static Assets</strong>，不是 Pages。
+                實務上最容易踩到的差別是「Pages 的東西不能搬過來用」：Pages 的 <code>_routes.json</code>、
+                <code>functions/</code> 目錄、<code>_worker.js</code>，在 Workers Static Assets 都沒有對應機制，
+                路由控制一律走 <code>wrangler.jsonc</code> 的 <code>assets.run_worker_first</code>。
+              </p>
+              <p>
+                另外，舊教學常見的 Workers Sites（<code>[site]</code> / <code>site.bucket</code>）在 Wrangler v4
+                已標記 deprecated，官方要求改用 Workers Static Assets。
+                至於為什麼你在 GitHub 授權頁會看到 Pages 字樣——Cloudflare 的 GitHub App 名稱就叫
+                「Cloudflare Workers and Pages」，兩邊共用同一個 App，那是正常的。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>部署失敗了，要去哪裡看 log？</summary>
+            <div class="faq-body">
+              <p>先分清楚兩種 log：</p>
+              <ol class="tight-list">
+                <li>
+                  <strong>build log</strong>（程式還沒上線就掛了）：到該 Worker 的 <strong>Deployments</strong> 分頁，
+                  捲到頁面最下方點 <strong>View build history</strong>，再點進要看的那一筆 build。
+                  要重跑的話，在該筆 build 旁的「…」選 <strong>Retry build</strong>。
+                </li>
+                <li>
+                  <strong>執行期錯誤與 <code>console.log</code></strong>：那要看 Workers Logs——
+                  <code>wrangler.jsonc</code> 裡先把 <code>observability.enabled</code> 設成 <code>true</code>，
+                  之後在 Dashboard 或用 <code>npx wrangler tail</code> 就看得到。
+                </li>
+              </ol>
+              <p>最常見的四種 build 錯誤：</p>
+              <ul class="tight-list">
+                <li>Worker 名稱與設定檔 <code>name</code> 不一致（最常見，見部署步驟第 6 步）</li>
+                <li><code>✘ [ERROR] Missing entry-point</code>：wrangler 設定檔不在 Root directory 指定的位置，或根本沒 commit 上去</li>
+                <li><code>Could not route to /client/v4/accounts/… [code: 7003]</code>：設定檔寫了別的帳號的 <code>account_id</code>，刪掉即可</li>
+                <li><code>The build token selected for this build has been deleted or rolled…</code>：Dashboard 的 API token 下拉選單還顯示著已失效的舊 token，重新建立一個 API Token 再選它就好</li>
+              </ul>
+              <p>
+                順帶一提：Workers Builds 目前不會採用你 wrangler 設定檔中 Custom Builds（<code>[build]</code> 區塊）的設定，
+                要跑編譯請填 Dashboard 的 Build command。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>可以綁自己的網域嗎？</summary>
+            <div class="faq-body">
+              <p>
+                可以。Workers 本身就支援自訂網域與路由（Custom Domains / Routes），設定入口在該 Worker 的
+                Settings 裡。不過這部分的實際點擊步驟不在本單元的查證範圍內，請以 Cloudflare 官方文件為準，
+                本頁不寫死步驟以免誤導。
+              </p>
+              <p>
+                教學上的建議順序是：先用 <code>&lt;name&gt;.&lt;你的子網域&gt;.workers.dev</code>
+                把整條流程和兩支 API 都跑通、確認沒問題，再回頭處理網域，這樣出狀況時才分得清是哪一段的責任。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>聽說用瀏覽器直接開 <code>/api/hello</code> 會看到 HTML？本範例會遇到嗎？</summary>
+            <div class="faq-body">
+              <p>
+                <strong>本範例不會</strong>——但這是 Workers Static Assets 最反直覺的行為，值得先知道，
+                因為你日後改設定時很可能撞上。
+              </p>
+              <p>
+                當 <code>assets.not_found_handling</code> 設成 <code>"single-page-application"</code>
+                （且 <code>compatibility_date</code> 在 2025-04-01 之後，或啟用了
+                <code>assets_navigation_prefers_asset_serving</code>）時，官方文件寫著
+                「navigation requests will not invoke the Worker script.」——
+                瀏覽器網址列直接輸入網址送出的是帶 <code>Sec-Fetch-Mode: navigate</code> 的 navigation request，
+                會跳過 Worker 直接回 <code>index.html</code> 200；而頁面上的 <code>fetch()</code> 沒有這個 header，
+                所以怎麼測都正常。症狀就是「在頁面上測都好好的，一手動開網址就發現 API 回傳 HTML」。
+                <strong>這是官方明列的 intentional behavior，不是 bug。</strong>
+              </p>
+              <p>
+                本範例踩不到，原因有兩層：<code>not_found_handling</code> 用的是預設的 <code>"none"</code>，
+                而且設定檔已經內建 <code>"run_worker_first": ["/api/*"]</code>。
+                如果你之後把 <code>not_found_handling</code> 改成 SPA、或是照抄別人的 SPA 設定卻沒帶上
+                <code>run_worker_first</code>，就會遇到——官方 SPA 文件頁的範例本身就是加了
+                <code>run_worker_first: ["/api/*", "!/api/docs/*"]</code> 的。
+              </p>
+              <p>
+                順帶澄清另一個相關誤解：不是「有 <code>main</code> 就一定會進 Worker」。官方原文是
+                「if a requested URL matches a file in the static assets directory, that file will be served —
+                without invoking Worker code.」靜態檔存在時 Worker 根本不會被執行。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>只要把檔案放進 <code>public/</code> 就會自動上傳嗎？</summary>
+            <div class="faq-body">
+              <p>
+                不會。靜態檔要能被服務，<code>wrangler.jsonc</code> 必須有
+                <code>assets: { "directory": "./public" }</code>，或是把 Deploy command 改成
+                <code>npx wrangler deploy --assets ./public/</code>，兩者擇一。
+              </p>
+              <p>
+                反過來也要小心：<code>directory</code> 底下所有檔案都會被原樣上傳並公開存取，
+                所以 <code>src/</code> 要放在 <code>public/</code> 外面。
+              </p>
+              <p>
+                另外有個很典型的「本機好好的、線上壞掉」：<strong>路徑是大小寫敏感的</strong>，
+                <code>public/Styles.css</code> 不會被 <code>/styles.css</code> 命中，
+                而 macOS 本機檔案系統預設不分大小寫，所以本機完全看不出問題，一部署上去就 404。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>本機 <code>npx wrangler dev</code> 看到的 <code>request.cf</code> 資訊是真的嗎？</summary>
+            <div class="faq-body">
+              <p>
+                有值，但不是即時的。本機跑的是 Miniflare + workerd，它會抓一次真實的 <code>cf</code> 快照存進專案的
+                <code>.wrangler/cache/cf.json</code>，之後每個請求都回同一份——也就是你自己最近的資料中心、
+                你自己的 ISP，不會隨訪客改變。
+              </p>
+              <p>幾個本機與線上的落差正好可以拿來當教學對照：</p>
+              <ul class="tight-list">
+                <li><code>request.headers.get("cf-ray")</code> 在本機回傳 <code>null</code>（<code>cf-ipcountry</code> 也是 <code>null</code>、<code>cf-connecting-ip</code> 是 <code>127.0.0.1</code>）</li>
+                <li><code>httpProtocol</code> 本機顯示 HTTP/1.1，線上是 HTTP/2 或 HTTP/3</li>
+                <li><code>tlsVersion</code> 與 <code>tlsCipher</code> 顯示的是快取值，而不是本機 <code>http://127.0.0.1</code> 連線的真實狀態（本機根本沒有 TLS），屬於「看起來有值但語意是假的」欄位</li>
+                <li>本機 workerd 以 <code>TZ=UTC</code> 執行，所以 <code>cf.timezone</code> 顯示 <code>Asia/Taipei</code>，但 Worker 內 <code>new Date()</code> 是 UTC，兩者不一致</li>
+              </ul>
+              <p>
+                最後補充官方唯一明文的可用性警告：<code>request.cf</code> 在 Cloudflare Workers 儀表板編輯器與
+                Playground 預覽中不可用（本專案的 <code>src/index.js</code> 因此寫了
+                <code>request.cf ?? {}</code> 當防護網）。
+              </p>
+            </div>
+          </details>
+
+          <details class="faq-item">
+            <summary>我只改了 <code>README.md</code> 也會重新部署一次，可以擋掉嗎？換 repo 呢？</summary>
+            <div class="faq-body">
+              <p>
+                可以。Build watch paths 預設 includes 是 <code>[*]</code>、excludes 是 <code>[]</code>，
+                意思是任何檔案變更都會觸發一次完整 build 與部署。到該 Worker 的
+                <strong>Settings &gt; Build &gt; Build watch paths</strong> 把 <code>docs/*</code>、
+                <code>*.md</code> 之類的排除掉就好。
+              </p>
+              <p>
+                要注意兩個例外：單次 push 若包含 0 個檔案變更，或包含 3,000 個以上檔案變更 / 20 個以上 commit 時，
+                系統會略過路徑比對直接 build。另外 Build cache 預設是沒開的，要到
+                <strong>Settings &gt; Build &gt; Build cache</strong> 按 Enable 才會快取，
+                它是靠 <code>package.json</code> 判斷套件管理器，所以沒有 <code>package.json</code> 就等於沒有快取效益。
+              </p>
+              <p>
+                至於換 repo：<strong>沒有直接「切換」的按鈕</strong>。必須先到
+                <strong>Settings &gt; Builds</strong> 按 <strong>Disconnect</strong> 停用 builds，
+                才能重新 Connect 到另一個 repository。反方向的情境也順便說明：如果你的 Worker 是先用
+                <code>npx wrangler deploy</code> 手動建立的，之後想改成自動部署，流程是
+                Workers &amp; Pages → 點選那個 Worker → Settings → Builds → 按 <strong>Connect</strong>。
+              </p>
+              <p class="callout callout-warn">
+                補充一個很花錢的雷：如果你的 repo 裡<strong>根本沒有</strong> wrangler 設定檔，不會直接失敗，
+                但 Cloudflare 會啟動 autoconfig 幫你開一個 configuration PR，
+                而在你合併它之前<strong>每次 build 都會跑兩次建置</strong>，既慢又吃 build 分鐘。
+                這也是我們一開始就要求你把 <code>wrangler.jsonc</code> commit 上去的原因。
+              </p>
+            </div>
+          </details>
+
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap">
+      <p class="footer-main">
+        這一頁的 HTML / CSS / JS 由 Cloudflare Workers 的靜態資源服務送出，
+        <code>/api/hello</code> 與 <code>/api/edge</code> 由同一個 Worker 即時回應。
+      </p>
+      <p class="footer-sub">
+        頁面上的額度、限制與 Dashboard 操作路徑均取自 Cloudflare 官方文件
+        （developers.cloudflare.com 與 cloudflare.com/network），擷取日期 2026-07-27。
+        Cloudflare 的介面與定價可能調整，實際以官方文件為準。
+      </p>
+    </div>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>

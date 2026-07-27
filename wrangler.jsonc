@@ -1,0 +1,124 @@
+/**
+ * Cloudflare Workers 設定檔（教學範例）
+ *
+ * 為什麼是 .jsonc 不是 .json？
+ *   只有 .jsonc 副檔名才允許寫註解，wrangler.json 是嚴格 JSON。
+ *   （同一個專案裡不要同時放 wrangler.toml 與 wrangler.jsonc，會互相打架。）
+ *
+ * 官方文件：https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+  // ---------------------------------------------------------------------
+  // 讓 VS Code 對這個檔案做自動完成與欄位驗證，打錯欄位名會當場紅字。
+  // 需要先在專案根目錄執行 npm install（把 wrangler 裝進 node_modules）。
+  // ---------------------------------------------------------------------
+  "$schema": "./node_modules/wrangler/config-schema.json",
+
+  // ═══════════════════════════════════════════════════════════════════
+  // 👇 這一行是整份設定檔唯一「你可以改成自己的東西」的地方
+  // ═══════════════════════════════════════════════════════════════════
+  //
+  // 【必填】Worker 名稱，也決定你的網址：https://<name>.<你的子網域>.workers.dev
+  // 只能用小寫英文、數字與連字號（不能有底線、不能有中文）。
+  //
+  // 想改成自己的名字（例如 casper-worker-demo）完全沒問題，只要記得：
+  //   改了這裡 → Cloudflare Dashboard 上的 Worker 名稱那格也要改成一樣。
+  //
+  // 不改也完全沒關係。Worker 名稱只需要在「你自己的 Cloudflare 帳號」底下唯一，
+  // 全班同學都叫 cf-worker-demo 也不會互相衝突 ——
+  // 因為每個人的網址是 <name>.<各自的子網域>.workers.dev。
+  //
+  // ⚠️ 最容易卡住第一次部署的地方，就是這個值和 Dashboard 上的名稱對不起來：
+  //      ✘ [ERROR] The name in your Wrangler configuration file (...) must match the name of your Worker.
+  //    最省事的做法：GitHub repo 也取一樣的名字，
+  //    Dashboard 匯入時會用 repo 名稱預填 Worker 名稱，天生就對得上。
+  "name": "cf-worker-demo",
+
+  // Worker 程式的進入點。
+  // 有 main = 「Worker + 靜態資源」全端模式（本範例）。
+  // 若只想當純靜態站，把 main、assets.binding、assets.run_worker_first
+  // 這三項一起拿掉，整包就退回不執行任何 JS 的靜態網站。
+  "main": "src/index.js",
+
+  // 【必填】決定這個 Worker 跑在哪一版 Workers runtime 的行為上。
+  // 官方建議：開專案當天的日期，之後不用一直往前追（runtime 永遠支援舊日期）。
+  //
+  // 小提醒：本機的 wrangler 內含的 workerd 通常比「今天」落後幾天，
+  // 日期設得比它新時，npx wrangler dev 會跳
+  //   "compatibility date is not supported by the installed version"
+  // 警告並自動降級 —— 只影響本機，不影響部署。
+  // 想完全不看到警告，就設成跟你安裝的 wrangler 發布日相近的日期（例如這裡）。
+  "compatibility_date": "2026-07-22",
+
+  // 需要用 node:crypto / node:buffer / node:path 等 Node.js 內建模組時才打開。
+  // 這個範例用不到，保持註解狀態就好。
+  // "compatibility_flags": ["nodejs_compat"],
+
+  "assets": {
+    // 【必填】靜態檔資料夾，路徑相對於這個設定檔。
+    //
+    // ⚠️ 這個資料夾底下「所有」檔案都會被上傳並公開存取，
+    //    所以 src/、.env、備份檔、node_modules 千萬不要放進來。
+    //    （本專案的 src/ 刻意放在 public/ 外面，就是這個原因。）
+    "directory": "./public",
+
+    // 為靜態資源建立 binding，讓 Worker 程式能用 env.ASSETS.fetch() 主動取用靜態檔。
+    // 只有設了 main 才有意義。
+    //
+    // 常見誤解：不寫 binding 靜態檔也出得來 —— 預設路由本來就會處理。
+    // binding 只在「Worker 先被執行、而你想回傳靜態檔」時才需要，
+    // 也就是本專案 src/index.js 最後那一行 return env.ASSETS.fetch(request)。
+    "binding": "ASSETS",
+
+    // HTML 網址的正規化規則。這就是預設值，寫出來只是為了讓你知道它在做什麼：
+    //   /about       -> 200，回 public/about.html
+    //   /about.html  -> 307 轉到 /about
+    //   /about/      -> 307 轉到 /about
+    //   /blog        -> 307 轉到 /blog/
+    //   /blog/       -> 200，回 public/blog/index.html
+    // 其他可選值："force-trailing-slash" | "drop-trailing-slash" | "none"
+    "html_handling": "auto-trailing-slash",
+
+    // 找不到對應靜態檔時怎麼回應。
+    //   "none"                    -> 直接 404（預設值，本範例採用）
+    //   "404-page"                -> 回最近的 404.html 且狀態碼 404（多頁靜態站建議）
+    //   "single-page-application" -> 回 /index.html 且狀態碼 200（React Router 這類前端路由必備）
+    //
+    // ⚠️ 預設是 "none" 而不是 SPA —— 這正是很多人前端路由一按 F5 就 404 的原因。
+    //    但反過來也別亂設：本專案只是一頁靜態站，若設成 single-page-application，
+    //    任何打錯的網址（/style.css 少打一個 s）都會回 200 + index.html，
+    //    你會完全查不出檔案其實根本沒上傳。
+    "not_found_handling": "none",
+
+    // 路由插隊設定。型別是 boolean 或 string[]，預設 false。
+    //
+    // 預設順序是「靜態檔優先，比對不到檔案才進 Worker」。
+    // 本專案的 public/ 底下沒有 api 這個檔案，所以就算不寫這一行，
+    // /api/* 也會落到 Worker —— 那為什麼還要寫？
+    //   1. 意圖明確：讀設定檔就知道哪些路徑歸 Worker 管。
+    //   2. 保險：日後若把 not_found_handling 改成 single-page-application，
+    //      官方文件明講 navigation request（瀏覽器網址列直接開，
+    //      帶 Sec-Fetch-Mode: navigate）「will not invoke the Worker script」，
+    //      會直接回 index.html。加了這行才擋得住。
+    //   3. 防撞名：未來 public/ 底下若不小心出現 api/ 目錄，也不會被靜態檔搶走。
+    //
+    // 語法：支援 * 萬用字元與 ! 反向排除，pattern 必須以 / 或 !/ 開頭。
+    //   ["api/*"]                    ✗ 不會生效（少了開頭斜線）
+    //   ["/api/*", "!/api/docs/*"]   ✓ API 進 Worker，但 API 文件走靜態檔
+    //
+    // ⚠️ 不要無腦設成 true：那會讓 css / js / 圖片每一個請求都執行 Worker，
+    //    白白放棄「靜態資源請求免費且不計配額」的好處。
+    "run_worker_first": ["/api/*"]
+  },
+
+  // 開啟 Workers Logs。設成 true，npx wrangler tail 與 Dashboard 才看得到
+  // console.log 與例外堆疊。教學專案強烈建議打開。
+  // head_sampling_rate 可設 0~1 做取樣（0.1 = 只記錄 10% 的請求）。
+  "observability": {
+    "enabled": true
+  }
+
+  // 不要在這裡寫 account_id：
+  // Workers Builds 是用 API token 決定帳號的，寫了別人的 account_id 會出現
+  //   Could not route to /client/v4/accounts/<Account ID>/... [code: 7003]
+}

@@ -1,0 +1,14 @@
+{
+  "name": "cf-worker-demo",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Cloudflare Workers 靜態資源 + API 部署教學範例",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "tail": "wrangler tail"
+  },
+  "devDependencies": {
+    "wrangler": "^4.114.0"
+  }
+}

@@ -1,0 +1,21 @@
+# 相依套件（絕對不要推上 GitHub）
+node_modules/
+
+# wrangler 的本機快取與暫存（含 .wrangler/cache/cf.json 這類本機快照）
+.wrangler/
+
+# 環境變數與機密
+.env
+.env.*
+.dev.vars
+
+# 作業系統與編輯器
+.DS_Store
+Thumbs.db
+*.log
+
+# ⚠️ 千萬不要把下面這些加進來，否則部署一定失敗：
+#   wrangler.jsonc  -> build 會出現 ✘ [ERROR] Missing entry-point
+#   public/         -> 網站沒有任何內容
+#   src/            -> Worker 找不到進入點
+#   package.json / package-lock.json -> 版本不可控、build cache 失效
