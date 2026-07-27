@@ -32,7 +32,7 @@
   //      ✘ [ERROR] The name in your Wrangler configuration file (...) must match the name of your Worker.
   //    最省事的做法：GitHub repo 也取一樣的名字，
   //    Dashboard 匯入時會用 repo 名稱預填 Worker 名稱，天生就對得上。
-  "name": "cf-worker-demo",
+  "name": "2026-cloudflare-worker-sample",
 
   // Worker 程式的進入點。
   // 有 main = 「Worker + 靜態資源」全端模式（本範例）。
