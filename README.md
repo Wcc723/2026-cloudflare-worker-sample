@@ -4,6 +4,8 @@
 **Workers Static Assets** 服務，`/api/hello` 與 `/api/edge` 由同一個 **Worker** 即時回應。
 部署方式是「在 Cloudflare Dashboard 連接 GitHub repo，push 就自動部署」（Workers Builds）。
 
+範例 repo：<https://github.com/Wcc723/2026-cloudflare-worker-sample>
+
 ---
 
 ## 專案結構
@@ -70,7 +72,11 @@ Root directory   :（留空）
 1. **Worker 名稱不一致** — Dashboard 用 repo 名稱預填 Worker 名稱，和 `wrangler.jsonc` 的
    `name` 不同就會 build 失敗：
    `✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.`
-   → 讓 repo 名稱 = `name`，可以完全避開。
+
+   ⚠️ **這個範例 repo 一定會遇到**：repo 叫 `2026-cloudflare-worker-sample`，
+   但 `wrangler.jsonc` 的 `name` 是 `cf-worker-demo`。學生 fork 之後匯入，
+   預填值會是 repo 名稱，**必須手動改成 `cf-worker-demo`**（或把 fork 後的 repo 改名）。
+   課堂上記得在這一步停下來提醒——這是整條流程唯一「不改就一定失敗」的地方。
 
 2. **忘了先建 `.gitignore` 就 `git add .`** — 把整包 `node_modules` 推上去，push 極慢；
    而且單次 push 超過 3,000 個檔案變更時，系統會略過 build watch paths 直接 build。

@@ -438,6 +438,14 @@
               （本範例是 <code>cf-worker-demo</code>）——因為 Cloudflare 匯入時會用 repo 名稱預填 Worker 名稱，
               兩邊天生對得上，可以直接省掉下一步最常見的失敗。
             </p>
+            <p class="callout callout-warn">
+              <strong>如果你是直接 fork 課程的範例 repo</strong>
+              （<code>2026-cloudflare-worker-sample</code>），那 repo 名稱就會和
+              <code>wrangler.jsonc</code> 的 <code>name</code>（<code>cf-worker-demo</code>）不一樣。
+              這不是錯誤，但代表<strong>第 6 步的 Worker 名稱那一格你一定要手動改</strong>，
+              不能沿用預填值。兩個選擇：在 GitHub 把 fork 後的 repo 改名成 <code>cf-worker-demo</code>，
+              或是在匯入畫面把那一格改成 <code>cf-worker-demo</code>——兩邊一致就好。
+            </p>
             <pre class="code-block"><code>git init
 git add .
 git commit -m "init: Cloudflare Worker demo"
@@ -498,6 +506,10 @@ Root directory   :（留空，等同 repo 根目錄）</code></pre>
               <code>✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.</code>
               匯入流程會用 repo 名稱預填這一格，所以第 5 步才建議你把 repo 取成同一個名字；
               如果已經取了別的名字，直接改這一格（或改 <code>wrangler.jsonc</code>）讓兩邊一致就好。
+              <br>
+              <strong>fork 課程範例 repo 的人請特別注意：</strong>這一格會被預填成
+              <code>2026-cloudflare-worker-sample</code>，而設定檔裡是 <code>cf-worker-demo</code>——
+              沿用預填值一定會 build 失敗，請把它改成 <code>cf-worker-demo</code>。
               <br>
               另外，如果 <code>wrangler.jsonc</code> 裡寫了別的帳號的 <code>account_id</code>，
               會看到 <code>Could not route to /client/v4/accounts/… [code: 7003]</code>——
