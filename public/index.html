@@ -455,13 +455,14 @@
               （本範例是 <code>cf-worker-demo</code>）——因為 Cloudflare 匯入時會用 repo 名稱預填 Worker 名稱，
               兩邊天生對得上，可以直接省掉下一步最常見的失敗。
             </p>
-            <p class="callout callout-warn">
+            <p class="callout callout-info">
               <strong>如果你是直接 fork 課程的範例 repo</strong>
               （<code>2026-cloudflare-worker-sample</code>），那 repo 名稱就會和
               <code>wrangler.jsonc</code> 的 <code>name</code>（<code>cf-worker-demo</code>）不一樣。
-              這不是錯誤，但代表<strong>第 6 步的 Worker 名稱那一格你一定要手動改</strong>，
-              不能沿用預填值。兩個選擇：在 GitHub 把 fork 後的 repo 改名成 <code>cf-worker-demo</code>，
-              或是在匯入畫面把那一格改成 <code>cf-worker-demo</code>——兩邊一致就好。
+              <strong>部署還是會成功</strong>，但 Cloudflare 會在你的 repo 開一個 PR 提醒你——
+              詳細情形寫在第 6 步，那是本單元最值得看的一個「文件與實際行為不一致」的案例。
+              想跳過整件事，最省事的做法是在匯入畫面把 Worker 名稱那一格改成
+              <code>cf-worker-demo</code>，讓兩邊一致。
             </p>
             <pre class="code-block"><code>git init
 git add .
@@ -517,17 +518,37 @@ Root directory   :（留空，等同 repo 根目錄）</code></pre>
               Node 版本不用設定，build image 目前預設是 Node.js 22.16.0。
             </p>
             <p class="step-tip step-tip-warn">
-              <strong>按下 Save and Deploy 之前，先確認最上面那格 Worker 名稱。</strong>
-              官方 Caution 明寫：Dashboard 上的 Worker 名稱必須與 wrangler 設定檔裡的
-              <code>name</code> 完全一致，否則 build 會失敗，錯誤訊息是
+              <strong>按下 Save and Deploy 之前，先看一眼最上面那格 Worker 名稱。</strong>
+              它和設定檔的 <code>name</code> 不一致時會發生什麼，值得完整講一次——
+              <strong>因為官方文件說會失敗，實際上不會。</strong>
+              官方 troubleshoot 頁面的 Caution 寫著：Dashboard 上的 Worker 名稱必須與 wrangler
+              設定檔的 <code>name</code> 完全一致，否則 build 會失敗，錯誤訊息是
               <code>✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.</code>
-              匯入流程會用 repo 名稱預填這一格，所以第 5 步才建議你把 repo 取成同一個名字；
-              如果已經取了別的名字，直接改這一格（或改 <code>wrangler.jsonc</code>）讓兩邊一致就好。
               <br>
-              <strong>fork 課程範例 repo 的人請特別注意：</strong>這一格會被預填成
-              <code>2026-cloudflare-worker-sample</code>，而設定檔裡是 <code>cf-worker-demo</code>——
-              沿用預填值一定會 build 失敗，請把它改成 <code>cf-worker-demo</code>。
+              但 2026-07 實測的實際行為是：<strong>build 照樣成功</strong>（Cloudflare 用 Dashboard 上的名稱部署），
+              同時由 <code>cloudflare-workers-and-pages</code> bot 在你的 repo 開一個 PR，
+              標題是「Update name in Wrangler configuration file to match deployed Worker」，
+              內容就是把 <code>wrangler.jsonc</code> 的 <code>name</code> 改成 Dashboard 上的名稱。
               <br>
+              <strong>官方文件不一定跟得上產品行為，實測永遠是最終依據</strong>——這個觀念比記住任何一條規則都重要。
+              但別因此就放著不管，名稱不一致有兩個真實的副作用寫在下面那則提醒裡。
+            </p>
+            <p class="step-tip">
+              <strong>名稱不一致的兩個真實副作用：</strong>
+            </p>
+            <ol class="tight-list">
+              <li>
+                你的 repo 會一直躺著一個沒處理的自動 PR。合併它（<code>name</code> 變成 Dashboard 上的名稱）
+                或關掉它都可以，但別假裝沒看到。
+              </li>
+              <li>
+                <strong>本機 <code>npx wrangler deploy</code> 會部署到「另一個」Worker。</strong>
+                因為本機的 wrangler 是照 <code>wrangler.jsonc</code> 的 <code>name</code> 走的，
+                Dashboard 的名稱它並不知道。結果就是你的帳號裡出現兩個 Worker、兩個網址，
+                一個由 GitHub 自動部署、一個由你本機部署，內容還不同步——這是最容易讓人懷疑人生的狀況。
+              </li>
+            </ol>
+            <p class="step-tip">
               另外，如果 <code>wrangler.jsonc</code> 裡寫了別的帳號的 <code>account_id</code>，
               會看到 <code>Could not route to /client/v4/accounts/… [code: 7003]</code>——
               直接把 <code>account_id</code> 刪掉即可，Workers Builds 是用 API token 決定帳號的。
@@ -670,9 +691,10 @@ npx wrangler tail          # 看線上的 console.log 與例外</code></pre>
                 <td><span class="tag tag-required">必填</span></td>
                 <td>
                   Worker 名稱，也決定你的網址。只能用小寫英數與連字號（<strong>不能有底線</strong>）。
-                  必須與 Cloudflare Dashboard 上的 Worker 名稱完全一致，不一致 build 就會失敗。
                   <strong>這是整份設定檔唯一該由你決定的值</strong>，但它只需要在你自己的 Cloudflare 帳號底下唯一——
                   不同帳號的 Worker 可以同名，所以照抄範例值也不會跟別人衝突。
+                  和 Dashboard 上的 Worker 名稱不一致時，部署仍會成功，但 Cloudflare 會自動開 PR 要你改，
+                  而且本機 <code>wrangler deploy</code> 會部署到另一個 Worker（見部署步驟第 6 步）。
                 </td>
               </tr>
               <tr>
@@ -868,9 +890,8 @@ npx wrangler tail          # 看線上的 console.log 與例外</code></pre>
                   之後在 Dashboard 或用 <code>npx wrangler tail</code> 就看得到。
                 </li>
               </ol>
-              <p>最常見的四種 build 錯誤：</p>
+              <p>最常見的三種 build 錯誤：</p>
               <ul class="tight-list">
-                <li>Worker 名稱與設定檔 <code>name</code> 不一致（最常見，見部署步驟第 6 步）</li>
                 <li><code>✘ [ERROR] Missing entry-point</code>：wrangler 設定檔不在 Root directory 指定的位置，或根本沒 commit 上去</li>
                 <li><code>Could not route to /client/v4/accounts/… [code: 7003]</code>：設定檔寫了別的帳號的 <code>account_id</code>，刪掉即可</li>
                 <li><code>The build token selected for this build has been deleted or rolled…</code>：Dashboard 的 API token 下拉選單還顯示著已失效的舊 token，重新建立一個 API Token 再選它就好</li>

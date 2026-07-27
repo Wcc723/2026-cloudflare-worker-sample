@@ -69,14 +69,22 @@ Root directory   :（留空）
 
 ## 講師備忘：學員最常卡住的三件事
 
-1. **Worker 名稱不一致** — Dashboard 用 repo 名稱預填 Worker 名稱，和 `wrangler.jsonc` 的
-   `name` 不同就會 build 失敗：
-   `✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.`
+1. **Worker 名稱不一致（本範例刻意保留，當教材用）** — repo 叫
+   `2026-cloudflare-worker-sample`，但 `wrangler.jsonc` 的 `name` 是 `cf-worker-demo`。
 
-   ⚠️ **這個範例 repo 一定會遇到**：repo 叫 `2026-cloudflare-worker-sample`，
-   但 `wrangler.jsonc` 的 `name` 是 `cf-worker-demo`。學生 fork 之後匯入，
-   預填值會是 repo 名稱，**必須手動改成 `cf-worker-demo`**（或把 fork 後的 repo 改名）。
-   課堂上記得在這一步停下來提醒——這是整條流程唯一「不改就一定失敗」的地方。
+   官方 troubleshoot 文件說這樣 build 會失敗
+   （`✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.`），
+   **但 2026-07-27 實測的實際行為是 build 照樣成功**——Cloudflare 用 Dashboard 上的名稱部署，
+   同時由 `cloudflare-workers-and-pages` bot 自動開一個 PR
+   （標題：Update name in Wrangler configuration file to match deployed Worker）把 `name` 改掉。
+
+   👉 **這是本單元最好的一個教學點：官方文件不一定跟得上產品行為，實測永遠是最終依據。**
+   課堂上可以直接打開 repo 的 Pull requests 分頁給學生看那個 bot PR。
+
+   兩個要提醒學生的副作用：
+   - repo 會躺著一個沒處理的自動 PR（合併或關掉都可以，別假裝沒看到）
+   - **本機 `npx wrangler deploy` 會部署到「另一個」叫 `cf-worker-demo` 的 Worker**，
+     因為本機 wrangler 只認設定檔的 `name`。帳號裡會冒出兩個 Worker、兩個網址、內容不同步。
 
 2. **忘了先建 `.gitignore` 就 `git add .`** — 把整包 `node_modules` 推上去，push 極慢；
    而且單次 push 超過 3,000 個檔案變更時，系統會略過 build watch paths 直接 build。

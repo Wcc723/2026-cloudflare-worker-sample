@@ -28,10 +28,21 @@
   // 全班同學都叫 cf-worker-demo 也不會互相衝突 ——
   // 因為每個人的網址是 <name>.<各自的子網域>.workers.dev。
   //
-  // ⚠️ 最容易卡住第一次部署的地方，就是這個值和 Dashboard 上的名稱對不起來：
+  // ⚠️ 這個值和 Dashboard 上的 Worker 名稱不一致時會怎樣？
+  //
+  //    官方 troubleshoot 文件說 build 會失敗：
   //      ✘ [ERROR] The name in your Wrangler configuration file (...) must match the name of your Worker.
+  //
+  //    但 2026-07-27 實測的實際行為是：build 照樣成功（用 Dashboard 上的名稱部署），
+  //    Cloudflare 改為自動在你的 repo 開一個 PR 提醒你改。
+  //    ——文件不一定跟得上產品行為，實測永遠是最終依據。
+  //
+  //    不過還是建議讓兩邊一致，否則本機 npx wrangler deploy 會照這裡的 name
+  //    部署到「另一個」Worker，帳號裡就會冒出兩個名字、兩個網址、內容不同步。
   //    最省事的做法：GitHub repo 也取一樣的名字，
   //    Dashboard 匯入時會用 repo 名稱預填 Worker 名稱，天生就對得上。
+  //
+  //    （本教學範例刻意讓兩邊不一致，就是為了在課堂上示範這個機制。）
   "name": "cf-worker-demo",
 
   // Worker 程式的進入點。
