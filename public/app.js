@@ -1,9 +1,9 @@
 /**
  * Cloudflare Worker 部署教學 — 頁面互動
  *
- * 這支檔案是「靜態資源」：它由 Cloudflare 直接送出，Worker 完全不會被執行。
- * 但它用 fetch() 呼叫的 /api/hello 與 /api/edge，則會真的進到 src/index.js。
- * 打開 DevTools 的 Network 分頁對照看，這兩條路徑的差別會非常明顯。
+ * 這支檔案是「靜態資源」，由 Cloudflare 直接送出，Worker 完全不會被執行；
+ * 但它 fetch() 的 /api/hello 與 /api/edge 會真的進到 src/index.js。
+ * 開 DevTools 的 Network 分頁對照，兩條路徑的差別會很明顯。
  */
 
 'use strict';
@@ -102,8 +102,7 @@ async function callApi(btn, path, ui) {
   pretty.replaceChildren(placeholder('等待 Worker 回應…'));
   raw.textContent = '// 請求發送中';
 
-  // 量測往返時間。這是「瀏覽器 ↔ 邊緣節點」的來回時間，
-  // 不是 Worker 的 CPU time，兩者概念不同，課堂上值得澄清。
+  // 量測的是「瀏覽器 ↔ 邊緣節點」的往返時間，不是 Worker 的 CPU time
   const started = performance.now();
 
   try {
@@ -187,12 +186,9 @@ function placeholder(text) {
    ========================================================================= */
 
 /**
- * 這個函式存在的理由，本身就是一堂課。
- *
- * 直接寫 res.json() 在教學現場很危險：一旦路由設定錯了，Worker 沒被執行，
- * 回來的其實是 index.html，res.json() 只會丟出一句
- * 「Unexpected token '<'」，完全看不出真正的原因。
- * 這裡先檢查 content-type，把「收到的是 HTML 不是 JSON」這件事明講出來。
+ * 直接寫 res.json() 在教學現場很危險：路由設定錯了、Worker 沒被執行時回來的其實是
+ * index.html，res.json() 只會丟出「Unexpected token '<'」，看不出真正的原因。
+ * 這裡先檢查 content-type，把「收到的是 HTML 不是 JSON」明講出來。
  */
 async function readJson(res) {
   const contentType = res.headers.get('content-type') ?? '';

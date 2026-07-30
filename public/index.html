@@ -505,7 +505,7 @@ git push -u origin main</code></pre>
             <p>
               這一步最容易填錯，但答案其實很簡單——三格裡有兩格留空：
             </p>
-            <pre class="code-block"><code>Worker name      : cf-worker-demo   ← 必須與 wrangler.jsonc 的 name 一字不差
+            <pre class="code-block"><code>Worker name      : cf-worker-demo   ← 建議與 wrangler.jsonc 的 name 一致（見下方說明）
 Build command    :（留空）
 Deploy command   : npx wrangler deploy    ← 這就是預設值，不用改
 Root directory   :（留空，等同 repo 根目錄）</code></pre>
@@ -627,7 +627,7 @@ npx wrangler tail          # 看線上的 console.log 與例外</code></pre>
         <p class="section-eyebrow">逐欄解說</p>
         <h2 class="section-title"><code>wrangler.jsonc</code> 每一行在做什麼</h2>
         <p class="prose">
-          這是本專案實際使用的設定檔全文（含註解）。
+          下面是本專案實際使用的設定檔。
           <code>.jsonc</code> 副檔名是刻意的——只有它才允許寫註解，<code>wrangler.json</code> 是嚴格 JSON。
         </p>
 
@@ -636,7 +636,7 @@ npx wrangler tail          # 看線上的 console.log 與例外</code></pre>
   "$schema": "./node_modules/wrangler/config-schema.json",
 
   // 【必填】Worker 名稱，也決定 https://&lt;name&gt;.&lt;你的子網域&gt;.workers.dev
-  // ⚠️ 必須與 Dashboard 上的 Worker 名稱一字不差，否則 build 失敗
+  // ⚠️ 建議與 Dashboard 上的 Worker 名稱一致，否則本機 wrangler deploy 會部署到另一個 Worker
   "name": "cf-worker-demo",
 
   // Worker 程式進入點。有 main = 「Worker + 靜態資源」全端模式

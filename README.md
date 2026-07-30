@@ -59,7 +59,7 @@ npx wrangler dev     # 本機預覽，不需要登入 Cloudflare
 Build 設定只有一格要填：
 
 ```
-Worker name      : cf-worker-demo   ← 必須與 wrangler.jsonc 的 name 一字不差
+Worker name      : cf-worker-demo   ← 建議與 wrangler.jsonc 的 name 一致
 Build command    :（留空）
 Deploy command   : npx wrangler deploy    ← 預設值，不用改
 Root directory   :（留空）
@@ -69,29 +69,23 @@ Root directory   :（留空）
 
 ## 講師備忘：學員最常卡住的三件事
 
-1. **Worker 名稱不一致（本範例刻意保留，當教材用）** — repo 叫
-   `2026-cloudflare-worker-sample`，但 `wrangler.jsonc` 的 `name` 是 `cf-worker-demo`。
-
-   官方 troubleshoot 文件說這樣 build 會失敗
+1. **Worker 名稱不一致（本範例刻意保留當教材）** — repo 叫 `2026-cloudflare-worker-sample`，
+   但 `wrangler.jsonc` 的 `name` 是 `cf-worker-demo`。官方 troubleshoot 文件說這樣 build 會失敗
    （`✘ [ERROR] The name in your Wrangler configuration file (…) must match the name of your Worker.`），
-   **但 2026-07-27 實測的實際行為是 build 照樣成功**——Cloudflare 用 Dashboard 上的名稱部署，
-   同時由 `cloudflare-workers-and-pages` bot 自動開一個 PR
-   （標題：Update name in Wrangler configuration file to match deployed Worker）把 `name` 改掉。
+   **但 2026-07 實測 build 照樣成功**：Cloudflare 用 Dashboard 上的名稱部署，同時由
+   `cloudflare-workers-and-pages` bot 開一個 PR 把 `name` 改掉。
 
-   👉 **這是本單元最好的一個教學點：官方文件不一定跟得上產品行為，實測永遠是最終依據。**
+   👉 **教學點：官方文件不一定跟得上產品行為，實測永遠是最終依據。**
    課堂上可以直接打開 repo 的 Pull requests 分頁給學生看那個 bot PR。
 
-   兩個要提醒學生的副作用：
-   - repo 會躺著一個沒處理的自動 PR（合併或關掉都可以，別假裝沒看到）
-   - **本機 `npx wrangler deploy` 會部署到「另一個」叫 `cf-worker-demo` 的 Worker**，
-     因為本機 wrangler 只認設定檔的 `name`。帳號裡會冒出兩個 Worker、兩個網址、內容不同步。
+   兩個要提醒的副作用：repo 會躺著一個沒處理的自動 PR；本機 `npx wrangler deploy` 只認設定檔的
+   `name`，會部署到「另一個」Worker，帳號裡就冒出兩個網址、內容不同步。
 
 2. **忘了先建 `.gitignore` 就 `git add .`** — 把整包 `node_modules` 推上去，push 極慢；
    而且單次 push 超過 3,000 個檔案變更時，系統會略過 build watch paths 直接 build。
 
-3. **`package.json` 裡加註解** — `wrangler.jsonc` 可以寫註解，`package.json` **不行**（嚴格 JSON）。
+3. **在 `package.json` 裡加註解** — `wrangler.jsonc` 可以，`package.json` **不行**（嚴格 JSON）。
    加了會在安裝相依套件階段就以 JSON parse error 失敗，錯誤訊息看不出跟註解有關。
-   這正好是很好的教學對比點。
 
 ---
 
@@ -104,13 +98,10 @@ Root directory   :（留空）
 - 或 Cloudflare 啟動 autoconfig 幫你開一個 configuration PR，
   **在你合併它之前每次 build 都會跑兩次建置**，既慢又吃 build 分鐘
 
-而 `name` 其實不需要每個學生都不一樣：Worker 名稱只在**同一個 Cloudflare 帳號**底下要唯一，
-每個學生用自己的帳號、自己的子網域（`<name>.<各自的子網域>.workers.dev`），
-全班都叫 `cf-worker-demo` 也不會撞。真正必須一致的是
-「Dashboard 那格 Worker 名稱」↔「`wrangler.jsonc` 的 `name`」，而 Dashboard 那格在匯入畫面就能直接改。
-
-所以這裡的做法是：**單一份 `wrangler.jsonc` 照常 commit**，在 `name` 上方用醒目註解標成
-「這是唯一該由你決定的值，改不改都可以」。
+而 `name` 不需要每個學生都不一樣：Worker 名稱只在**同一個 Cloudflare 帳號**底下要唯一，
+每個人用自己的子網域（`<name>.<各自的子網域>.workers.dev`），全班都叫 `cf-worker-demo` 也不會撞。
+真正必須一致的是「Dashboard 那格 Worker 名稱」↔「`wrangler.jsonc` 的 `name`」，
+而 Dashboard 那格在匯入畫面就能直接改。
 
 ---
 

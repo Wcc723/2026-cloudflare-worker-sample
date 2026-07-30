@@ -1,18 +1,12 @@
 /**
  * Cloudflare Worker 進入點（教學範例）
  *
- * 這支程式只負責兩件事：
- *   1. 回應 /api/hello 與 /api/edge 兩支 API
- *   2. 其餘的請求交還給靜態資源（public/ 資料夾）
+ * 只做兩件事：回應 /api/hello 與 /api/edge，其餘請求交還給靜態資源（public/）。
  *
- * 但請注意一個常被誤會的地方：
- * 「靜態檔優先」是 Workers Static Assets 的預設行為 —— 只要請求的網址
- * 對得上 public/ 底下的檔案，Cloudflare 會直接送出那個檔案，
- * 這支 Worker 根本不會被執行（也因此不計入 Workers 的請求配額）。
- *
- * 也就是說，index.html、styles.css、app.js 這三個請求從頭到尾都不會經過這裡。
- * 會走到這裡的，只有 wrangler.jsonc 中 run_worker_first 指定的 /api/*，
- * 以及 public/ 裡找不到對應檔案的路徑。
+ * 注意「靜態檔優先」是 Workers Static Assets 的預設行為：只要請求對得上 public/ 底下的檔案，
+ * Cloudflare 會直接送出檔案，這支 Worker 不會被執行（也不計入 Workers 的請求配額）。
+ * 也就是說 index.html、styles.css、app.js 都不會經過這裡；會走到這裡的只有
+ * wrangler.jsonc 中 run_worker_first 指定的 /api/*，以及 public/ 裡找不到的路徑。
  */
 
 export default {
@@ -33,8 +27,7 @@ export default {
     }
 
     // 其他 /api/* 路徑：明確回一個 JSON 格式的 404。
-    // 少了這一段，打錯的 API 路徑會掉進下面的 ASSETS.fetch()，
-    // 回傳的東西就會變成 HTML（或依 not_found_handling 而定），
+    // 少了這一段，打錯的 API 路徑會掉進下面的 ASSETS.fetch() 拿到 HTML，
     // 前端 res.json() 會直接炸掉，而且錯誤訊息看不出真正原因。
     if (url.pathname.startsWith('/api/')) {
       return json(
@@ -48,8 +41,7 @@ export default {
       );
     }
 
-    // 交還給靜態資源。
-    // 走到這裡通常代表：這是一個 public/ 裡找不到的路徑，
+    // 交還給靜態資源。走到這裡代表是 public/ 裡找不到的路徑，
     // 接下來會套用 wrangler.jsonc 的 not_found_handling（本範例是 "none" → 404）。
     return env.ASSETS.fetch(request);
   },
@@ -58,16 +50,14 @@ export default {
 /**
  * GET /api/hello
  *
- * 最小可用的 Worker 回應。它的價值在於「排除法」：
- * 只要你看得到這段 JSON，就代表 main 有生效、路由有正確落到 Worker、部署也成功了。
- * 每次部署完，這是第一顆該按的按鈕。
+ * 最小可用的 Worker 回應，價值在於排除法：看得到這段 JSON
+ * 就代表 main 有生效、路由有落到 Worker、部署也成功了。
  */
 function handleHello(request) {
   return json({
     ok: true,
     message: '哈囉！這段文字是由 Cloudflare Worker 即時產生的，不是靜態檔案。',
-    // 注意：Worker 的執行環境時區固定是 UTC，所以這裡拿到的是 UTC 時間。
-    // 要顯示台灣時間請在前端轉換（見 public/app.js）。
+    // Worker 執行環境的時區固定是 UTC，要顯示台灣時間請在前端轉換（見 public/app.js）
     serverTime: new Date().toISOString(),
     method: request.method,
     path: new URL(request.url).pathname,
@@ -91,22 +81,12 @@ function handleEdge(request) {
 
   // Ray ID 只能從 header 讀，不在 request.cf 裡（寫成 request.cf.rayId 會是 undefined）。
   //
-  // ⚠️ 這裡有一個文件與實測不一致、非常值得在課堂上示範的地方：
+  // ⚠️ Worker 本身就是請求的終點，在 incoming request 上讀到的 cf-ray 只有 16 位十六進位、
+  //    沒有資料中心後綴。官方文件出現的 a21a0866dbb540af-SIN 那種格式是回給瀏覽器的
+  //    response header，要開 DevTools → Network → Response Headers 才看得到。
+  //    想知道是哪個資料中心，看 cf.colo 就好。
   //
-  //    官方文件出現的格式是「16 位十六進位 - 資料中心三碼」，例如 230b030023ae2822-SJC。
-  //    但那是 Cloudflare「連到 origin server」時掛的 header，以及回給瀏覽器的
-  //    response header 上的值。
-  //
-  //    Worker 本身就是請求的終點，它在 incoming request 上讀到的 cf-ray
-  //    實測只有 16 位十六進位、沒有後綴（例如 a21a086aeffc64ca）。
-  //    想看到帶後綴的版本，請開 DevTools → Network → 選這個請求 → Response Headers，
-  //    那裡的 cf-ray 才會是 a21a0866dbb540af-SIN 這種格式。
-  //
-  //    所以下面的 rayIdColo 在線上幾乎永遠是 null —— 這不是 bug，是刻意留的對照組。
-  //    要知道是哪個資料中心，看 cf.colo 就好。
-  //
-  // ⚠️ 官方提醒：Ray ID 不保證每個請求都唯一，不要拿來當資料庫主鍵。
-  // ⚠️ 本機 wrangler dev 讀到的是 null。
+  // ⚠️ Ray ID 不保證每個請求都唯一，不要拿來當資料庫主鍵；本機 wrangler dev 讀到 null。
   const rayId = request.headers.get('cf-ray');
 
   return json({
@@ -133,8 +113,7 @@ function handleEdge(request) {
       clientTcpRtt: cf.clientTcpRtt ?? null,
     },
     rayId,
-    // 嘗試從 Ray ID 尾碼反推資料中心。
-    // 線上實測結果是 null（見上方註解）—— 留著是為了對照，不是為了取值。
+    // 從 Ray ID 尾碼反推資料中心。線上是 null 才正常（見上方），留著純粹是對照組。
     rayIdColo: rayId?.includes('-') ? rayId.split('-')[1] : null,
     serverTime: new Date().toISOString(),
   });
@@ -143,8 +122,7 @@ function handleEdge(request) {
 /**
  * 統一的 JSON 回應格式。
  *
- * 為什麼要自己寫 header？
- * public/_headers 這類靜態資源的 header 設定「不會」套用到 Worker 產生的回應，
+ * 靜態資源的 header 設定（public/_headers 那類）「不會」套用到 Worker 產生的回應，
  * 所以 content-type、cache-control 都得在這裡自己補。
  */
 function json(data, status = 200) {
